@@ -506,7 +506,10 @@ class Crudini():
                 st = os.stat(name)
                 os.fchown(f, st.st_uid, st.st_gid)
 
-            os.write(f, bytearray(data, file_encoding))
+            encoded = bytearray(data, file_encoding)
+            if os.write(f, encoded) != len(encoded):
+                os.close(f)
+                raise OSError(errno.EIO, "short write", name)
 
             # We assume the existing file is persisted,
             # so sync here to ensure new data is persisted
