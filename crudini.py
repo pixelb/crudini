@@ -340,6 +340,14 @@ class CrudiniConfigParser(iniparse.RawConfigParser):
             orig_ol_init = iniparse.ini.OptionLine.__init__
             iniparse.ini.OptionLine.__init__ = new_ol_init
 
+    def local_items(self, section):
+        """Return explicitly defined options in file order."""
+        # iniparse includes inherited defaults in items(). Only the
+        # section's own options distinguish an equal value from inheritance.
+        items = self.items(section)
+        local = self.data[section]._options
+        return [(name, value) for name, value in items if name in local]
+
 
 class Print():
     """Use for default output format."""
@@ -1085,26 +1093,18 @@ Options:
         """Merge an ini file from another ini."""
 
         for msection in [iniparse.DEFAULTSECT] + self.mconf.sections():
-            if msection == iniparse.DEFAULTSECT:
-                defaults_to_strip = {}
-            else:
-                defaults_to_strip = self.mconf.defaults()
-            items = self.mconf.items(msection)
             set_param = False
-            for item in items:
-                # XXX: Note this doesn't update an item in section
-                # if matching value also in default (global) section.
-                if defaults_to_strip.get(item[0]) != item[1]:
-                    ignore_errs = (configparser.NoOptionError,)
-                    if self.section is not None:
-                        msection = self.section
-                    elif self.update not in ('param', 'section'):
-                        ignore_errs += (configparser.NoSectionError,)
-                    try:
-                        set_param = True
-                        self.set_name_value(msection, item[0], item[1])
-                    except ignore_errs:
-                        pass
+            for item in self.mconf.local_items(msection):
+                ignore_errs = (configparser.NoOptionError,)
+                if self.section is not None:
+                    msection = self.section
+                elif self.update not in ('param', 'section'):
+                    ignore_errs += (configparser.NoSectionError,)
+                try:
+                    set_param = True
+                    self.set_name_value(msection, item[0], item[1])
+                except ignore_errs:
+                    pass
             # For empty sections ensure the section header is added
             if not set_param and self.section is None:
                 self.set_name_value(msection, None, None)
@@ -1145,19 +1145,8 @@ Options:
             elif self.param is None:
                 if self.fmt == 'ini':
                     self._print.section_header(self.section)
-                if self.section == iniparse.DEFAULTSECT:
-                    defaults_to_strip = {}
-                else:
-                    defaults_to_strip = self.conf.defaults()
-                for item in self.conf.items(self.section):
-                    # XXX: Note this strips an item from section
-                    # if matching value also in default (global) section.
-                    if defaults_to_strip.get(item[0]) != item[1]:
-                        if self.fmt:
-                            val = item[1]
-                        else:
-                            val = None
-                        self._print.name_value(item[0], val)
+                for name, value in self.conf.local_items(self.section):
+                    self._print.name_value(name, value if self.fmt else None)
             else:
                 val = self.conf.get(self.section, self.param)
                 if self.fmt:
@@ -1184,18 +1173,9 @@ Options:
                     if self.fmt == 'sh':
                         if self.section or section == iniparse.DEFAULTSECT:
                             print_section = None
-                    if section == iniparse.DEFAULTSECT:
-                        defaults_to_strip = {}
-                    else:
-                        defaults_to_strip = self.conf.defaults()
-                    items = False
-                    for item in self.conf.items(section):
-                        # XXX: Note this strips an item from section
-                        # if matching value also in default (global) section.
-                        if defaults_to_strip.get(item[0]) != item[1]:
-                            val = item[1]
-                            self._print.name_value(item[0], val, print_section)
-                            items = True
+                    items = self.conf.local_items(section)
+                    for name, value in items:
+                        self._print.name_value(name, value, print_section)
                     if not items and self.fmt != 'sh':
                         self._print.name_value(None, None, print_section)
 

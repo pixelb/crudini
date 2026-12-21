@@ -214,6 +214,23 @@ printf '%s\n' '[DEFAULT]' 'global = supported' > good.ini
 diff -u test.ini good.ini || fail
 ok
 
+# Keep explicit keys even when they match global defaults (issue #50).
+printf '%s\n' host1 host2 '[group]' host1 > test.ini
+test "$(crudini --get test.ini group)" = host1 && ok || fail
+
+printf '%s\n' '[DEFAULT]' local=same other=else '[group]' local=same > test.ini
+test "$(crudini --get --format=sh test.ini group)" = local=same || fail
+test "$(crudini --get --format=lines test.ini group)" = '[ group ] local = same' || fail
+printf '%s\n' '[group]' 'local = same' > good.ini
+crudini --get --format=ini test.ini group | diff -u good.ini - || fail
+test "$(crudini --get test.ini group other)" = else && ok || fail
+
+# Merging should keep the explicit value but not copy inherited options.
+:> good.ini
+crudini --merge good.ini < test.ini || fail
+printf '%s\n' '[DEFAULT]' 'local = same' 'other = else' '[group]' 'local = same' > test.ini
+diff -u test.ini good.ini && ok || fail
+
 # get section1 in ini format
 crudini --format=ini --get example.ini section1 > test.ini
 diff -u test.ini section1.ini && ok || fail
