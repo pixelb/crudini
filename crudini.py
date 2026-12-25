@@ -340,6 +340,16 @@ class CrudiniConfigParser(iniparse.RawConfigParser):
             orig_ol_init = iniparse.ini.OptionLine.__init__
             iniparse.ini.OptionLine.__init__ = new_ol_init
 
+    def remove_option(self, section, option):
+        # iniparse finds a DEFAULT option in every section, but can only
+        # delete the section's own ones, raising KeyError for the others.
+        # Like configparser, report that there was nothing to remove.
+        try:
+            return iniparse.RawConfigParser.remove_option(self, section,
+                                                          option)
+        except KeyError:
+            return False
+
 
 class Print():
     """Use for default output format."""

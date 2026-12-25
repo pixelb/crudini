@@ -5,6 +5,11 @@ crudini NEWS                                    -*- outline -*-
   Support non UTF-8 encoded files.  Previously non UTF-8
   encoded files would have thrown an exception.
 
+  --del no longer raises a KeyError when a section inherits the
+  specified parameter from [DEFAULT] or the global settings.
+  It leaves the file unchanged and reports a missing parameter
+  if --existing is specified.
+
 
 * Noteworthy changes in release 0.9.6 (2025-04-16)
 
