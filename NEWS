@@ -5,6 +5,10 @@ crudini NEWS                                    -*- outline -*-
   Support non UTF-8 encoded files.  Previously non UTF-8
   encoded files would have thrown an exception.
 
+  Support creating new files with --output,
+  with the mode copied from an input file.
+  Also fix --output creating empty output if input is unchanged.
+
   --del no longer raises a KeyError when a section inherits the
   specified parameter from [DEFAULT] or the global settings.
   It leaves the file unchanged and reports a missing parameter
