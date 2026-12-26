@@ -1342,7 +1342,7 @@ Options:
                 if self.output == '-':
                     sys.stdout.write(str_data)
                 elif changed:
-                    if os.name == 'nt':
+                    if os.name == 'nt' and self.locked_file is not None:
                         # Close input file as Windows gives access errors on
                         # open files. For e.g. see caveats noted at:
                         # https://bugs.python.org/issue46003
