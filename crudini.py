@@ -510,11 +510,18 @@ class Crudini():
         (f, tmp) = tempfile.mkstemp(".tmp", prefix=name + ".", dir=".")
 
         with Crudini.remove_file_on_error(tmp):
-            shutil.copystat(name, tmp)
+            if os.path.exists(name):
+                shutil.copystat(name, tmp)
 
-            if hasattr(os, 'fchown') and os.geteuid() == 0:
-                st = os.stat(name)
-                os.fchown(f, st.st_uid, st.st_gid)
+                if hasattr(os, 'fchown') and os.geteuid() == 0:
+                    st = os.stat(name)
+                    os.fchown(f, st.st_uid, st.st_gid)
+            else:
+                # New file (e.g. --output=new.ini): mkstemp() creates 0600,
+                # so use the usual default mode adjusted by the umask.
+                umask = os.umask(0)
+                os.umask(umask)
+                os.chmod(tmp, 0o666 & ~umask)
 
             encoded = bytearray(data, file_encoding)
             if os.write(f, encoded) != len(encoded):

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 trap "exit 130" INT
-cleanup() { rm -f err noequals*.ini test.ini ltest.ini good.ini example.ini; exit "$1"; }
+cleanup() { rm -f err noequals*.ini test.ini ltest.ini good.ini example.ini newout.ini; exit "$1"; }
 trap 'cleanup $?' EXIT
 
 crudini() { ../crudini.py "$@"; }
@@ -527,6 +527,14 @@ crudini --set ltest.ini section param newvalue || fail
 test "$(crudini --get test.ini section param)" = 'newvalue' && ok || fail
 crudini --output=ltest.ini --set ltest.ini section param newvalue2 || fail
 test "$(crudini --get test.ini section param)" = 'newvalue2' && ok || fail
+
+# --output to a file that does not yet exist
+rm -f newout.ini
+printf '%s\n' '[section]' 'param = value' > test.ini
+crudini --output=newout.ini --set test.ini section param newvalue || fail
+test "$(crudini --get newout.ini section param)" = 'newvalue' && ok || fail
+test "$(crudini --get test.ini section param)" = 'value' && ok || fail
+rm -f newout.ini
 
 # Test single token parameters (without equals)
 cp ../noequals.ini .
