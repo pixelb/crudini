@@ -506,14 +506,20 @@ class Crudini():
 
         To avoid the above caveats see the --inplace option.
         """
+        try:
+            st = os.stat(name)
+        except EnvironmentError as e:
+            if e.errno != errno.ENOENT or self.output == self.cfgfile:
+                raise
+            st = None
+
         (f, tmp) = tempfile.mkstemp(".tmp", prefix=name + ".", dir=".")
 
         with Crudini.remove_file_on_error(tmp):
-            if os.path.exists(name):
+            if st is not None:
                 shutil.copystat(name, tmp)
 
                 if hasattr(os, 'fchown') and os.geteuid() == 0:
-                    st = os.stat(name)
                     os.fchown(f, st.st_uid, st.st_gid)
             elif self.cfgfile != '-':
                 # New --output files inherit only the input's permissions.
