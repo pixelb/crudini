@@ -542,7 +542,7 @@ class Crudini():
 
             if hasattr(os, 'replace'):  # >= python 3.3
                 os.replace(tmp, name)  # atomic even on windows
-            elif os.name == 'posix':
+            elif os.name == 'posix' or st is None:
                 os.rename(tmp, name)  # atomic on POSIX
             else:
                 backup = tmp + '.backup'
