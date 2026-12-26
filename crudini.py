@@ -487,8 +487,7 @@ class Crudini():
             delete_if_exists(path)
             raise t(v).with_traceback(tb)
 
-    @staticmethod
-    def file_replace(name, data):
+    def file_replace(self, name, data):
         """Replace file as atomically as possible,
         fulfilling and AC properties of ACID.
         This is essentially using method 9 from:
@@ -516,12 +515,10 @@ class Crudini():
                 if hasattr(os, 'fchown') and os.geteuid() == 0:
                     st = os.stat(name)
                     os.fchown(f, st.st_uid, st.st_gid)
-            else:
-                # New file (e.g. --output=new.ini): mkstemp() creates 0600,
-                # so use the usual default mode adjusted by the umask.
-                umask = os.umask(0)
-                os.umask(umask)
-                os.chmod(tmp, 0o666 & ~umask)
+            elif self.cfgfile != '-':
+                # New --output files inherit only the input's permissions.
+                # For stdin, keep mkstemp's private mode.
+                shutil.copymode(self.cfgfile, tmp)
 
             encoded = bytearray(data, file_encoding)
             if os.write(f, encoded) != len(encoded):

@@ -528,12 +528,25 @@ test "$(crudini --get test.ini section param)" = 'newvalue' && ok || fail
 crudini --output=ltest.ini --set ltest.ini section param newvalue2 || fail
 test "$(crudini --get test.ini section param)" = 'newvalue2' && ok || fail
 
-# --output to a file that does not yet exist
+# A new --output file inherits the input mode, regardless of umask.
+permissions() { LC_ALL=C ls -ld "$1" | cut -c2-10; }
 rm -f newout.ini
 printf '%s\n' '[section]' 'param = value' > test.ini
-crudini --output=newout.ini --set test.ini section param newvalue || fail
+chmod 640 test.ini || fail
+(umask 022; crudini --output=newout.ini --set test.ini section param newvalue) || fail
+test "$(permissions newout.ini)" = rw-r----- || fail
 test "$(crudini --get newout.ini section param)" = 'newvalue' && ok || fail
 test "$(crudini --get test.ini section param)" = 'value' && ok || fail
+
+# An existing output keeps its own mode.
+chmod 600 newout.ini || fail
+crudini --output=newout.ini --set test.ini section param another || fail
+test "$(permissions newout.ini)" = rw------- && ok || fail
+rm -f newout.ini
+
+# With stdin there is no input mode to copy.
+(umask 022; crudini --output=newout.ini --set - section param newvalue < test.ini) || fail
+test "$(permissions newout.ini)" = rw------- && ok || fail
 rm -f newout.ini
 
 # Test single token parameters (without equals)
