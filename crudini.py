@@ -1219,6 +1219,25 @@ Options:
                     if not items and self.fmt != 'sh':
                         self._print.name_value(None, None, print_section)
 
+    def _separate_output(self):
+        """Does unchanged input still need to be written elsewhere?"""
+        if self.output == self.cfgfile:
+            return False
+        if self.cfgfile == '-':
+            return True
+        # --del on a missing input is a no-op, even with --output.
+        if isinstance(self.locked_file.fp, io.BytesIO):
+            return False
+        if not hasattr(os.path, 'samefile'):  # Older Windows Python
+            return (os.path.realpath(self.output) !=
+                    os.path.realpath(self.cfgfile))
+        try:
+            return not os.path.samefile(self.cfgfile, self.output)
+        except EnvironmentError as e:
+            if e.errno != errno.ENOENT:
+                raise
+            return True
+
     def run(self):
         if not file_is_closed(sys.stdin) and sys.stdin.isatty():
             sys.excepthook = Crudini.cli_exception
@@ -1347,7 +1366,7 @@ Options:
 
                 if self.output == '-':
                     sys.stdout.write(str_data)
-                elif changed:
+                elif changed or self._separate_output():
                     if os.name == 'nt' and self.locked_file is not None:
                         # Close input file as Windows gives access errors on
                         # open files. For e.g. see caveats noted at:

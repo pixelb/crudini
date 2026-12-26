@@ -549,6 +549,30 @@ rm -f newout.ini
 test "$(permissions newout.ini)" = rw------- && ok || fail
 rm -f newout.ini
 
+# Unchanged input must still be written to a separate output.
+for mode in '' '--inplace'; do
+  crudini $mode --verbose --output=newout.ini \
+    --set test.ini section param value 2>err || fail
+  grep -q '^unchanged:' err || fail
+  diff -u test.ini newout.ini && ok || fail
+  printf 'stale\n' > newout.ini
+  crudini $mode --output=newout.ini --del test.ini section missing || fail
+  diff -u test.ini newout.ini && ok || fail
+  rm -f newout.ini
+done
+
+crudini --output=newout.ini --set - section param value < test.ini || fail
+diff -u test.ini newout.ini && ok || fail
+crudini --output=newout.ini --del missing.ini section || fail
+diff -u test.ini newout.ini && ok || fail
+rm -f newout.ini
+
+# An alias of the input should still avoid an unnecessary replacement.
+ln test.ini newout.ini || fail
+crudini --output=ltest.ini --set test.ini section param value || fail
+test test.ini -ef newout.ini && ok || fail
+rm -f newout.ini
+
 # Test single token parameters (without equals)
 cp ../noequals.ini .
 crudini --get noequals.ini >/dev/null && ok || fail
