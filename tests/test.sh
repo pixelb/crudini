@@ -758,6 +758,17 @@ crudini --set --ini-options=sectionspace file.conf ''
 diff -u good.conf file.conf && ok || fail
 rm file.conf good.conf
 
+# Section spacing must not change bracketed values, continuations or comments
+for eol in $'\n' $'\r\n'; do
+  printf "%s${eol}" '[first]' 'pattern = [abc]' '  [def]' \
+    '# keep [foo] here' '[second] # [note]' 'value = ok' > file.conf
+  printf "%s${eol}" '[first]' 'pattern = [abc]' '  [def]' \
+    '# keep [foo] here' '' '[second] # [note]' 'value = ok' > good.conf
+  crudini --set --ini-options=sectionspace file.conf ''
+  diff -u good.conf file.conf && ok || fail
+done
+rm file.conf good.conf
+
 # Test creation of a "default" section
 printf '[%s]\n' 'default' > good.conf
 crudini --set file.conf default # new
