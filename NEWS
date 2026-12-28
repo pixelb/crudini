@@ -16,6 +16,8 @@ crudini NEWS                                    -*- outline -*-
 
   --ini-options=sectionspace no longer inserts blank lines before
   bracketed text in values, continuation lines or comments.
+  It also avoids adding extra blank lines on each run for files
+  with CRLF line endings.
 
 
 * Noteworthy changes in release 0.9.6 (2025-04-16)

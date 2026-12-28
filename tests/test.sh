@@ -751,21 +751,23 @@ for i in 1 2; do crudini --del file.conf $i; crudini --set file.conf $i; done
 diff -u good.conf file.conf && ok || fail
 rm file.conf good.conf
 
-# Test addition/removal of empty lines with sectionspace
-printf '\n[%s]\n[%s]\n\n[%s]\n\n\n[%s]\n\n' 1 2 3 4 > file.conf
-printf '[%s]\n\n[%s]\n\n[%s]\n\n[%s]\n' 1 2 3 4 > good.conf
-crudini --set --ini-options=sectionspace file.conf ''
-diff -u good.conf file.conf && ok || fail
-rm file.conf good.conf
-
-# Section spacing must not change bracketed values, continuations or comments
 for eol in $'\n' $'\r\n'; do
+  # Add or remove blank lines, including at the start and end of the file.
+  printf "%s${eol}" '' '[1]' '[2]' '' '[3]' '' '' '[4]' '' > file.conf
+  printf "%s${eol}" '[1]' '' '[2]' '' '[3]' '' '[4]' > good.conf
+  crudini --set --ini-options=sectionspace file.conf '' || fail
+  diff -u good.conf file.conf && ok || fail
+
+  # Preserve bracketed values, continuations and comments.
   printf "%s${eol}" '[first]' 'pattern = [abc]' '  [def]' \
     '# keep [foo] here' '[second] # [note]' 'value = ok' > file.conf
   printf "%s${eol}" '[first]' 'pattern = [abc]' '  [def]' \
     '# keep [foo] here' '' '[second] # [note]' 'value = ok' > good.conf
-  crudini --set --ini-options=sectionspace file.conf ''
-  diff -u good.conf file.conf && ok || fail
+  # A second pass must not insert another blank line.
+  for pass in 1 2; do
+    crudini --set --ini-options=sectionspace file.conf '' || fail
+    diff -u good.conf file.conf && ok || fail
+  done
 done
 rm file.conf good.conf
 
