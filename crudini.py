@@ -1336,10 +1336,8 @@ Options:
                 # Process blank lines around sections
                 if 'sectionspace' in self.iniopt:
                     # Ensure a single blank line before sections
-                    str_data = re.sub(r'(?:\A|\n+)(\[[^\]\r\n]+\])',
-                                      r'\n\n\1', str_data)
-                    str_data = str_data.lstrip('\n')  # remove leading \n
-                    str_data = str_data.rstrip('\n') + '\n'  # ensure \n at end
+                    str_data = re.sub(r'\n+\[', r'\n\n[', str_data)
+                    str_data = str_data.strip('\n') + '\n'
                 else:
                     # Remove extraneous blanks iniparse adds when adding sects
                     for section in self.ini_section_blanks:

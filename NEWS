@@ -14,6 +14,9 @@ crudini NEWS                                    -*- outline -*-
   It leaves the file unchanged and reports a missing parameter
   if --existing is specified.
 
+  --ini-options=sectionspace no longer inserts blank lines before
+  bracketed text in values, continuation lines or comments.
+
 
 * Noteworthy changes in release 0.9.6 (2025-04-16)
 
