@@ -19,6 +19,9 @@ crudini NEWS                                    -*- outline -*-
   It also avoids adding extra blank lines on each run for files
   with CRLF line endings.
 
+  --merge now preserves parameters without a delimiter.  Previously
+  it could write the internal placeholder 'crudini_no_arg' as a value.
+
 
 * Noteworthy changes in release 0.9.6 (2025-04-16)
 

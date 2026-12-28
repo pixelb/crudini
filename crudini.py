@@ -23,6 +23,7 @@ import re
 import shutil
 import string
 import tempfile
+import uuid
 
 if sys.version_info[0] >= 3:
     import shlex as pipes
@@ -31,6 +32,11 @@ else:
     import codecs
     import pipes
     import ConfigParser as configparser
+
+
+# iniparse requires a value.  Use a private marker shared by both inputs
+# so a literal value such as "crudini_no_arg" survives a merge.
+NO_ARG = uuid.uuid4().hex
 
 
 # We try utf-8 by default, but allow the user to override.
@@ -149,7 +155,7 @@ class CrudiniInputFilter():
 
             if not section and '=' not in line and ':' not in line:
                 self.crudini_no_arg = True
-                line = line.rstrip() + ' = crudini_no_arg\n'
+                line = line.rstrip() + ' = ' + NO_ARG + '\n'
 
             if not section and 'nospace' in self.iniopt:
                 # Convert _all_ existing params. New params are handled in
@@ -378,8 +384,6 @@ class Print():
         :param section: str (default 'None')
         """
 
-        if value == 'crudini_no_arg':
-            value = ''
         print(name or value)
 
 
@@ -393,8 +397,6 @@ class PrintIni(Print):
         print("[%s]" % section)
 
     def name_value(self, name, value, section=None):
-        if value == 'crudini_no_arg':
-            value = ''
         print(name, '=', value.replace('\n', '\n '), sep=self.sep)
 
 
@@ -417,8 +419,6 @@ class PrintLines(Print):
                 line += ' '
         if name:
             line += '%s' % name
-        if value == 'crudini_no_arg':
-            value = ''
         if value:
             line += ' = %s' % value.replace('\n', '\\n')
         print(line)
@@ -456,8 +456,6 @@ class PrintSh(Print):
         if not PrintSh._valid_sh_identifier(identifier):
             error('Invalid sh identifier "%s"' % identifier)
             sys.exit(1)
-        if value == 'crudini_no_arg':
-            value = ''
         sys.stdout.write("%s=%s\n" % (identifier, pipes.quote(value)))
 
 
@@ -466,6 +464,7 @@ class Crudini():
         param = value = vlist = listsep = verbose = None
 
     locked_file = None
+    crudini_no_arg = False
     section_explicit_default = None
     data = None
     conf = None
@@ -601,7 +600,7 @@ class Crudini():
     def update_list(curr_val, item, mode, sep):
         curr_items = []
         use_space = True  # Perhaps have 'nospace' set this default?
-        if curr_val and curr_val != 'crudini_no_arg':
+        if curr_val and curr_val != NO_ARG:
             if sep is None:  # Default to comma separated
                 use_space = ' ' in curr_val or ',' not in curr_val
                 curr_items = [v.strip() for v in curr_val.split(",")]
@@ -957,7 +956,8 @@ Options:
                                        space_around_delimiters=(
                                          'nospace' not in self.iniopt))
             conf.readfp(fp)
-            self.crudini_no_arg = fp.crudini_no_arg
+            # Either input to --merge may contain bare parameters.
+            self.crudini_no_arg |= fp.crudini_no_arg
             self.indented = fp.indented
             self.replace_leading = fp.replace_leading
             self.section_indents = fp.section_indents
@@ -1079,13 +1079,13 @@ Options:
                 if self.vlist:
                     curr_val = ''
 
-                if curr_val == 'crudini_no_arg':
+                if curr_val == NO_ARG:
                     # param already exists without delimiter
                     return
                 elif curr_val is None and self.crudini_no_arg:
                     # some params exist without delimiter
                     # so default new param to not use one
-                    value = 'crudini_no_arg'
+                    value = NO_ARG
                 else:
                     # Otherwise use a delimeter
                     value = ''
@@ -1156,6 +1156,12 @@ Options:
     def command_get(self):
         """Output a section/parameter"""
 
+        def print_item(name, value, section=None):
+            # A bare parameter may also have continuation lines.
+            if value:
+                value = value.replace(NO_ARG, '')
+            self._print.name_value(name, value, section)
+
         if self.fmt != 'lines' and self.fmt != 'sh':
             if self.section is None:
                 if self.conf.defaults():
@@ -1166,14 +1172,14 @@ Options:
                 if self.fmt == 'ini':
                     self._print.section_header(self.section)
                 for name, value in self.conf.local_items(self.section):
-                    self._print.name_value(name, value if self.fmt else None)
+                    print_item(name, value if self.fmt else None)
             else:
                 val = self.conf.get(self.section, self.param)
                 if self.fmt:
                     name = self.param
                 else:
                     name = None
-                self._print.name_value(name, val)
+                print_item(name, val)
         else:
             if self.section is None:
                 sections = self.conf.sections()
@@ -1186,7 +1192,7 @@ Options:
                 print_section = self.section
                 if self.fmt == 'sh':
                     print_section = None
-                self._print.name_value(self.param, val, print_section)
+                print_item(self.param, val, print_section)
             else:
                 for section in sections:
                     print_section = section
@@ -1195,9 +1201,9 @@ Options:
                             print_section = None
                     items = self.conf.local_items(section)
                     for name, value in items:
-                        self._print.name_value(name, value, print_section)
+                        print_item(name, value, print_section)
                     if not items and self.fmt != 'sh':
-                        self._print.name_value(None, None, print_section)
+                        print_item(None, None, print_section)
 
     def _separate_output(self):
         """Does unchanged input still need to be written elsewhere?"""
@@ -1334,9 +1340,9 @@ Options:
                     str_data = self.replace_leading.sub(r'\2\1', str_data)
 
                 if self.crudini_no_arg:
-                    spacing = '' if 'nospace' in self.iniopt else ' '
-                    str_data = str_data.replace('%s=%scrudini_no_arg' %
-                                                (spacing, spacing), '')
+                    # A merged option may retain the destination's separator.
+                    separator = r'(?<![ \t])[ \t]*[:=][ \t]*'
+                    str_data = re.sub(separator + NO_ARG, '', str_data)
 
                 if self.bom:
                     str_data = u'\ufeff%s' % str_data

@@ -270,6 +270,32 @@ ok
 
 # --merge -----------------------------------------------
 
+# Keep bare parameters even when repeated in a section.
+printf '%s\n' host1 host2 '[group]' host1 > good.ini
+for opt in '' '--ini-options=nospace'; do
+  :> test.ini
+  crudini --merge $opt test.ini < good.ini || fail
+  diff -u good.ini test.ini && ok || fail
+done
+
+# Existing delimiters must not leave the internal placeholder behind.
+printf '%s\n' 'host1=old' 'host2: old' '[group]' 'host1 = old' > test.ini
+crudini --merge --existing test.ini < good.ini || fail
+diff -u good.ini test.ini && ok || fail
+
+# A literal value matching the old placeholder is still an ordinary value.
+printf '%s\n' 'key = crudini_no_arg' > test.ini
+printf '%s\n' flag | crudini --merge test.ini || fail
+printf '%s\n' 'key = crudini_no_arg' flag > good.ini
+diff -u good.ini test.ini && ok || fail
+test "$(crudini --get test.ini '' key)" = crudini_no_arg || fail
+value=$(crudini --get test.ini '' flag) || fail
+test -z "$value" && ok || fail
+
+# Read a bare parameter with a continuation like an empty initial value.
+printf '%s\n' flag '  next' > test.ini
+test "$(crudini --get test.ini '' flag)" = $'\nnext' && ok || fail
+
 # XXX: An empty default section isn't merged
 :> test.ini
 printf '%s\n' '[DEFAULT]' '#comment' '[section1]' |
