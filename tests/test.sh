@@ -283,6 +283,25 @@ printf '%s\n' 'host1=old' 'host2: old' '[group]' 'host1 = old' > test.ini
 crudini --merge --existing test.ini < good.ini || fail
 diff -u good.ini test.ini && ok || fail
 
+# Keep inline comments as separate lines when merging a bare parameter.
+for opt in '' '--ini-options=nospace'; do
+  printf '%s\n' 'flag = old ; keep' '[group]' 'flag: old ; keep too' > test.ini
+  printf '%s\n' flag '[group]' flag | crudini --merge $opt test.ini || fail
+  printf '%s\n' '; keep' flag '[group]' '; keep too' flag > good.ini
+  diff -u good.ini test.ini || fail
+  for section in '' group; do
+    value=$(crudini --get test.ini "$section" flag) || fail
+    test -z "$value" || fail
+  done
+  ok
+done
+
+# Preserve Windows line endings when moving a comment.
+printf '%s\r\n' 'flag = old ; keep' > test.ini
+printf '%s\n' flag | crudini --merge test.ini || fail
+printf '%s\r\n' '; keep' flag > good.ini
+diff -u good.ini test.ini && ok || fail
+
 # A literal value matching the old placeholder is still an ordinary value.
 printf '%s\n' 'key = crudini_no_arg' > test.ini
 printf '%s\n' flag | crudini --merge test.ini || fail
