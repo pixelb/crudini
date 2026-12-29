@@ -110,9 +110,9 @@ class CrudiniInputFilter():
         # Note [ \t] used rather than \s to avoid adjusting \r\n when no value
         # Unicode spacing around the delimiter would be very unusual anyway
         self.delimiter_spacing = re.compile(r'(.*?)[ \t]*([:=])[ \t]*(.*)')
-        self.leading_whitespace = re.compile(r'([ \t]+)(.+)')
-        self.replace_leading = re.compile(r'^(.+) ;crudini_indent>(.*)<$',
-                                          flags=re.MULTILINE)
+        self.leading_whitespace = re.compile(r'([ \t]+)([^\r\n]+)')
+        self.replace_leading = re.compile(
+            r'^(.+) ;crudini_indent>(.*)<(?=\r?$)', flags=re.MULTILINE)
         self.section_match = re.compile(r'[ \t]*\[([^]]+)\].*')
 
     def readline(self):
