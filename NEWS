@@ -22,6 +22,8 @@ crudini NEWS                                    -*- outline -*-
   --merge now preserves parameters without a delimiter.  Previously
   it could write the internal placeholder 'crudini_no_arg' as a value.
 
+  Fix --ini-options=ignoreindent corrupting files with CRLF line endings.
+
 
 * Noteworthy changes in release 0.9.6 (2025-04-16)
 
