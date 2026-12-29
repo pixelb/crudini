@@ -356,6 +356,21 @@ class CrudiniConfigParser(iniparse.RawConfigParser):
         except KeyError:
             return False
 
+    def append_php_item(self, section, option, value):
+        # iniparse indexes only the last occurrence, but keeps every line.
+        sec = self.data[section]
+        key = self.optionxform(option)
+        if key in sec._options:
+            for block in sec._lines:
+                for line in block.contents:
+                    if (isinstance(line, iniparse.ini.LineContainer) and
+                            self.optionxform(line.name) == key and
+                            line.value == value):
+                        return
+            # Forget only the index so set() appends rather than overwrites.
+            option = sec._options.pop(key).name
+        self.set(section, option, value)
+
     def local_items(self, section):
         """Return explicitly defined options in file order."""
         # iniparse includes inherited defaults in items(). Only the
@@ -676,6 +691,8 @@ Options:
   --list             For --set and --del, update a list (set) of values
   --list-sep=STR     Delimit list values with \"STR\" instead of \" ,\".
                        An empty STR means any whitespace is a delimiter.
+                       With --set --list, PHP adds a separate param[] = value
+                       line for each distinct value. The [] suffix is optional.
   --output=FILE      Write output to FILE instead. '-' means stdout
   --verbose          Indicate on stderr if changes were made
   --help             Write this help to stdout
@@ -841,6 +858,11 @@ Options:
                     error('A value should not be specified with %s'
                           % self.mode)
                     self.usage(1)
+
+            if self.vlist and self.listsep == 'PHP':
+                if self.mode != '--set' or self.value is None:
+                    error('--list-sep=PHP requires --set with a value')
+                    sys.exit(1)
 
             # Convert secion '' to 'DEFAULT',
             # ensuring no conflicting DEFAULT section specs
@@ -1028,6 +1050,10 @@ Options:
                     self.section_indents[section] = leading_ws
             param = stripped_param
 
+        php_list = self.vlist and self.listsep == 'PHP'
+        if php_list and not param.endswith('[]'):
+            param += '[]'
+
         if self.update in ('param', 'section'):
             if param is None:
                 if not (
@@ -1094,6 +1120,10 @@ Options:
             section_indent = self.section_indents.get(section)
             if curr_val is None and ignore_indent and section_indent:
                 value += ' ;crudini_indent>%s<' % section_indent
+
+            if php_list:
+                self.conf.append_php_item(section, param, value)
+                return
 
             if self.vlist:
                 value = self.update_list(

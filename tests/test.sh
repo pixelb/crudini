@@ -528,6 +528,22 @@ test "$(crudini --get example.ini list list3)" = $'\nv1\nv2\nv3' && ok || fail
 crudini --list --existing --del example.ini nolist list1 v3 2>/dev/null && fail || ok
 crudini --list --existing --del example.ini list nolist1 v3 2>/dev/null && fail || ok
 
+# PHP arrays use one assignment per value, with an optional [] on input.
+: > test.ini
+crudini --set --list --list-sep=PHP test.ini Plugins Plugin Login || fail
+printf '%s\n' '[Plugins]' 'Plugin[] = Login' > good.ini
+diff -u good.ini test.ini && ok || fail
+
+# Check all occurrences, not just the last one, and only in this section.
+printf '%s\n' '[Plugins]' 'Plugin[]=Login' '; keep' 'other = x' \
+  'Plugin[] = Core' '[Other]' 'Plugin[] = New' > test.ini
+for item in Login New New; do
+  crudini --set --list --list-sep=PHP --existing test.ini Plugins 'Plugin[]' "$item" || fail
+done
+printf '%s\n' '[Plugins]' 'Plugin[]=Login' '; keep' 'other = x' \
+  'Plugin[] = Core' 'Plugin[] = New' '[Other]' 'Plugin[] = New' > good.ini
+diff -u good.ini test.ini && ok || fail
+
 # Support clearing a list by not specifing a value
 printf '%s\n' 'empty' 'nonempty = 1' > test.ini
 crudini --list --set test.ini '' nonempty 2>/dev/null && ok || fail

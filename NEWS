@@ -2,6 +2,9 @@ crudini NEWS                                    -*- outline -*-
 
 * Noteworthy changes in release 0.9.7 (????-??-??)
 
+  --set --list --list-sep=PHP now appends distinct values as separate
+  param[] = value lines, as used by Matomo.
+
   Support non UTF-8 encoded files.  Previously non UTF-8
   encoded files would have thrown an exception.
 

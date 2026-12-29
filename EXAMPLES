@@ -26,6 +26,9 @@ Examples:
 # Note multiline lists are supported (as newline is whitespace)
   crudini --set --list --list-sep= config_file section parameter a_value
 
+# Append a PHP array entry on its own line
+  crudini --set --list --list-sep=PHP config_file PluginsInstalled PluginsInstalled NewPlugin
+
 # Delete a var
   crudini --del config_file section parameter
 

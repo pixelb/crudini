@@ -33,6 +33,8 @@ Multiple --set|--del|--get operations for a config_file can be specified.
   --list             For --set and --del, update a list (set) of values
   --list-sep=STR     Delimit list values with "STR" instead of " ,".
                        An empty STR means any whitespace is a delimiter.
+                       With --set --list, PHP adds a separate param[] = value
+                       line for each distinct value. The [] suffix is optional.
   --output=FILE      Write output to FILE instead. '-' means stdout
   --verbose          Indicate on stderr if changes were made
   --help             Write this help to stdout
@@ -67,6 +69,9 @@ Multiple --set|--del|--get operations for a config_file can be specified.
 # Add/Append a value to a whitespace separated list
 # Note multiline lists are supported (as newline is whitespace)
   crudini --set --list --list-sep= config_file section parameter a_value
+
+# Append a PHP array entry on its own line
+  crudini --set --list --list-sep=PHP config_file PluginsInstalled PluginsInstalled NewPlugin
 
 # Delete a var
   crudini --del config_file section parameter
