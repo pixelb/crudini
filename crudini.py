@@ -1342,6 +1342,13 @@ Options:
                 if self.crudini_no_arg:
                     # A merged option may retain the destination's separator.
                     separator = r'(?<![ \t])[ \t]*[:=][ \t]*'
+                    # Bare parameters do not support inline comments.  Move
+                    # retained comments above the option to keep its name.
+                    eol = '\r\n' if self.windows_eol else '\n'
+                    str_data = re.sub(r'^([^\r\n]+?)' + separator + NO_ARG
+                                      + r'[ \t]+(;[^\r\n]*)',
+                                      r'\2' + eol + r'\1', str_data,
+                                      flags=re.MULTILINE)
                     str_data = re.sub(separator + NO_ARG, '', str_data)
 
                 if self.bom:
