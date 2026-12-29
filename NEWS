@@ -24,6 +24,10 @@ crudini NEWS                                    -*- outline -*-
 
   Fix --ini-options=ignoreindent corrupting files with CRLF line endings.
 
+  With --ini-options=ignoreindent, indented comments no longer affect
+  the indentation or delimiter of new parameters.  The space and nospace
+  options also leave the text of these comments intact.
+
 
 * Noteworthy changes in release 0.9.6 (2025-04-16)
 

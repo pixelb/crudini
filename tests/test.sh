@@ -812,6 +812,28 @@ crudini --ini-options=ignoreindent \
 diff -u good.conf file.conf && ok || fail
 rm file.conf good.conf
 
+# Indented comments should keep their text, even around ':' and '='.
+# They should not set the indent of new options or make them bare.
+for eol in $'\n' $'\r\n'; do
+  printf "%s${eol}" '[section]' '  key=val' '    # https://example.org/' \
+    '    ; old = val' '    %include file' > file.conf
+  crudini --ini-options=ignoreindent,space --set file.conf section new || fail
+  printf "%s${eol}" '[section]' '  key = val' '  new = ' \
+    '    # https://example.org/' '    ; old = val' '    %include file' > good.conf
+  diff -u good.conf file.conf && ok || fail
+  crudini --ini-options=ignoreindent,nospace --set file.conf section || fail
+  printf "%s${eol}" '[section]' '  key=val' '  new=' \
+    '    # https://example.org/' '    ; old = val' '    %include file' > good.conf
+  diff -u good.conf file.conf && ok || fail
+done
+
+# A non-breaking space isn't indentation.  Don't move the spaces in the text.
+printf '[section]\n  key=val\n\xc2\xa0# some words\n' > file.conf
+crudini --ini-options=ignoreindent,space --set file.conf section || fail
+printf '[section]\n  key = val\n\xc2\xa0# some words\n' > good.conf
+diff -u good.conf file.conf && ok || fail
+rm file.conf good.conf
+
 # Test removal of extraneous empty lines
 # implicitly enabled with --del
 printf '\n[%s]\n' 1 2 > good.conf
