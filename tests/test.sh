@@ -803,6 +803,13 @@ rm -f file.conf
 crudini --ini-options=ignoreindent \
         --set file.conf '' '  param1' a && ok || fail
 diff -u good.conf file.conf && ok || fail
+
+# - --set maintaining indentation with CRLF line endings
+printf '%s\r\n' '[section]' '  param1 = a' > file.conf
+printf '%s\r\n' '[section]' '  param1 = a' '  param2 = b' > good.conf
+crudini --ini-options=ignoreindent \
+        --set file.conf section param2 b && ok || fail
+diff -u good.conf file.conf && ok || fail
 rm file.conf good.conf
 
 # Test removal of extraneous empty lines
