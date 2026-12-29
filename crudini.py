@@ -115,6 +115,10 @@ class CrudiniInputFilter():
             r'^(.+) ;crudini_indent>(.*)<(?=\r?$)', flags=re.MULTILINE)
         self.section_match = re.compile(r'[ \t]*\[([^]]+)\].*')
 
+    def _save_indent(self, line):
+        self.indented = True
+        return self.leading_whitespace.sub(r'\2 ;crudini_indent>\1<', line)
+
     def readline(self):
         line = self.fp.readline()
 
@@ -141,6 +145,10 @@ class CrudiniInputFilter():
         if line.strip() and line[0] not in '#;%':
 
             if 'ignoreindent' in self.iniopt:
+                if line.lstrip(' \t')[0] in '#;%':
+                    # Hide the indentation from iniparse so the comment
+                    # isn't read as a continuation of the previous option.
+                    return self._save_indent(line)
                 section = line.lstrip()[0] == '['
             else:
                 section = line[0] == '['
@@ -173,15 +181,10 @@ class CrudiniInputFilter():
                 line = self.delimiter_spacing.sub(r'\1 \2 \3', line)
 
             if line[0] in ' \t':
-                self.indented = True
-
                 # Set default indent for section to last indent
                 leading_ws = self.leading_whitespace.sub(r'\1', line.rstrip())
                 self.section_indents[self.last_section] = leading_ws
-
-                # match leading spaces and put in trailing ;crudini_indent=...
-                reorder_ws = r'\2 ;crudini_indent>\1<'
-                line = self.leading_whitespace.sub(reorder_ws, line)
+                line = self._save_indent(line)
 
         return line
 
