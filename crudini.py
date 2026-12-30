@@ -359,6 +359,42 @@ class CrudiniConfigParser(iniparse.RawConfigParser):
         except KeyError:
             return False
 
+    def option_lines(self, section, option=None, inherit=False):
+        """Return all occurrences in file order, optionally using defaults."""
+        if not self.has_section(section):
+            raise configparser.NoSectionError(section)
+        sec = self.data[section]
+        # iniparse indexes only the last occurrence, but keeps every line.
+        # Match names case insensitively even when preserving their spelling
+        # for a section listing in the same invocation.
+        key = option.lower() if option is not None else None
+        lines = [line for block in sec._lines for line in block.contents
+                 if isinstance(line, iniparse.ini.LineContainer)
+                 and (key is None or line.name.lower() == key)]
+        if inherit and not lines and section != iniparse.DEFAULTSECT:
+            return self.option_lines(iniparse.DEFAULTSECT, option)
+        return lines
+
+    def append_option(self, section, option, value):
+        # Forget only the index so set() appends with the existing spelling.
+        sec = self.data[section]
+        key = self.optionxform(option)
+        if key in sec._options:
+            option = sec._options.pop(key).name
+        self.set(section, option, value)
+
+    def remove_option_lines(self, section, option, lines, remove):
+        if len(remove) == len(lines):
+            self.remove_option(section, option)
+            return
+        sec = self.data[section]
+        for block in sec._lines:
+            block.contents = [line for line in block.contents
+                              if line not in remove]
+        # Subsequent operations must see the last surviving assignment.
+        sec._options[self.optionxform(option)] = next(
+            line for line in reversed(lines) if line not in remove)
+
     def local_items(self, section):
         """Return explicitly defined options in file order."""
         # iniparse includes inherited defaults in items(). Only the
@@ -676,9 +712,16 @@ Options:
   --inplace          Lock and write files in place.
                        This is not atomic but has less restrictions
                        than the default replacement method.
-  --list             For --set and --del, update a list (set) of values
-  --list-sep=STR     Delimit list values with \"STR\" instead of \" ,\".
-                       An empty STR means any whitespace is a delimiter.
+  --list[=TYPE]      With --set or --del, update a comma-separated list.
+                       Specify TYPE for one assignment per item instead:
+                         'repeat' uses param = value
+                         'php'    uses param[] = value
+                       For a named parameter, --get prints values in file
+                       order, --set appends a missing value, and --del
+                       removes all matches or, without VALUE, all entries.
+  --list-sep=STR     With --list, delimit values with STR instead of a
+                       comma.  An empty STR means any whitespace.
+                       With --list=TYPE, set output delimiter for --get.
   --output=FILE      Write output to FILE instead. '-' means stdout
   --verbose          Indicate on stderr if changes were made
   --help             Write this help to stdout
@@ -698,19 +741,13 @@ Options:
             # Not needed on python3 where all strings are unicode.
             self.section = s2u(operation[2])
             self.param = s2u(operation[3])
+            if self.vlist == 'php' and not self.param.endswith('[]'):
+                self.param += '[]'
             self.value = s2u(operation[4])
         except IndexError:
             pass
 
     def parse_options(self):
-
-        # Handle optional arg to long option
-        # The gettopt module should really support this
-        for i, opt in enumerate(sys.argv):
-            if opt == '--existing':
-                sys.argv[i] = '--existing='
-            elif opt == '--':
-                break
 
         long_options = [
             'del',
@@ -720,7 +757,7 @@ Options:
             'help',
             'ini-options=',
             'inplace',
-            'list',
+            'list=',
             'list-sep=',
             'merge',
             'output=',
@@ -744,6 +781,9 @@ Options:
                     operations[-1].extend(sys.argv[i+2:])
                 # else discard as was done before multi operation support
                 break
+            elif opt in ('--existing', '--list'):
+                # getopt doesn't support optional arguments.
+                options.append(opt + '=')
             elif opt.startswith('--'):
                 options.append(opt)
                 if '=' not in opt and opt[2:]+'=' in long_options:
@@ -793,11 +833,16 @@ Options:
             elif o in ('--inplace',):
                 self.inplace = True
             elif o in ('--list',):
-                self.vlist = "set"  # TODO support combos of list, sorted, ...
+                if a and a not in ('repeat', 'php'):
+                    error('--list type not recognized: %s' % a)
+                    self.usage(1)
+                self.vlist = a or 'set'
             elif o in ('--list-sep',):
-                self.listsep = a
+                self.listsep = s2u(a)
             elif o in ('--output',):
                 self.output = a
+
+        self.repeated = self.vlist in ('repeat', 'php')
 
         if not operations:
             error('One of --set|--del|--get|--merge must be specified')
@@ -839,6 +884,21 @@ Options:
                 self.usage(1)
             if self.param is not None and self.mode in ('--merge',):
                 self.usage(1)
+            if self.repeated and self.mode == '--merge':
+                error('--merge does not support --list=%s' % self.vlist)
+                sys.exit(1)
+            if (self.repeated and self.listsep is not None and
+                    self.mode != '--get'):
+                error('only --get supports --list-sep with --list=%s'
+                      % self.vlist)
+                sys.exit(1)
+            if self.repeated and self.param == '':
+                error('Empty parameter name')
+                sys.exit(1)
+            if (self.repeated and self.mode == '--set' and
+                    self.param is not None and self.value is None):
+                error('--set --list=%s requires a value' % self.vlist)
+                sys.exit(1)
             if self.value is not None and self.mode not in ('--set',):
                 if not (self.mode == '--del' and self.vlist):
                     error('A value should not be specified with %s'
@@ -1012,6 +1072,34 @@ Options:
         self.data = None
         return conf
 
+    def indented_value(self, section, value):
+        # Add a default indent through an inline comment, to later replace.
+        indent = self.section_indents.get(section)
+        if indent:
+            value += ' ;crudini_indent>%s<' % indent
+        return value
+
+    def repeated_value(self, line):
+        value = line.value
+        # New entries still have the indentation marker in their value.
+        # iniparse can also leave it there on read, e.g. for empty values.
+        if self.indented:
+            value = re.sub(r'(?:^| );crudini_indent>[ \t]+<$', '', value)
+        return value.replace(NO_ARG, '')
+
+    def update_repeated(self, section, param, value):
+        lines = self.conf.option_lines(section, param)
+        matches = set(line for line in lines
+                      if self.repeated_value(line) == value)
+        if self.mode == '--del':
+            if matches:
+                self.conf.remove_option_lines(section, param, lines, matches)
+            elif not lines and self.update == 'param':
+                raise configparser.NoOptionError(param, section)
+        elif not matches:
+            self.conf.append_option(section, param,
+                                    self.indented_value(section, value))
+
     def set_name_value(self, section, param, value):
         curr_val = None
         ignore_indent = 'ignoreindent' in self.iniopt
@@ -1069,6 +1157,10 @@ Options:
                     self.conf.add_section(section)
 
         if param is not None:
+            if self.repeated:
+                self.update_repeated(section, param, value)
+                return
+
             try:
                 curr_val = self.conf.get(section, param)
             except configparser.NoOptionError:
@@ -1093,10 +1185,8 @@ Options:
                     # Otherwise use a delimeter
                     value = ''
 
-            # Add a default indent through an inline comment, to later replace
-            section_indent = self.section_indents.get(section)
-            if curr_val is None and ignore_indent and section_indent:
-                value += ' ;crudini_indent>%s<' % section_indent
+            if curr_val is None and ignore_indent:
+                value = self.indented_value(section, value)
 
             if self.vlist:
                 value = self.update_list(
@@ -1159,13 +1249,33 @@ Options:
     def command_get(self):
         """Output a section/parameter"""
 
+        def section_items(section):
+            # List each name once, but include all assignments when
+            # outputting values.
+            if self.repeated and self.fmt:
+                return [(line.name, self.repeated_value(line))
+                        for line in self.conf.option_lines(section)]
+            return self.conf.local_items(section)
+
         def print_item(name, value, section=None):
             # A bare parameter may also have continuation lines.
             if value:
                 value = value.replace(NO_ARG, '')
             self._print.name_value(name, value, section)
 
-        if self.fmt != 'lines' and self.fmt != 'sh':
+        if self.repeated and self.param is not None:
+            lines = self.conf.option_lines(self.section, self.param,
+                                           inherit=True)
+            if not lines:
+                raise configparser.NoOptionError(self.param, self.section)
+            name = self.param if self.fmt else None
+            section = self.section if self.fmt == 'lines' else None
+            values = (self.repeated_value(line) for line in lines)
+            if self.listsep is not None:
+                values = (self.listsep.join(values),)
+            for value in values:
+                self._print.name_value(name, value, section)
+        elif self.fmt != 'lines' and self.fmt != 'sh':
             if self.section is None:
                 if self.conf.defaults():
                     self._print.section_header(iniparse.DEFAULTSECT)
@@ -1174,7 +1284,7 @@ Options:
             elif self.param is None:
                 if self.fmt == 'ini':
                     self._print.section_header(self.section)
-                for name, value in self.conf.local_items(self.section):
+                for name, value in section_items(self.section):
                     print_item(name, value if self.fmt else None)
             else:
                 val = self.conf.get(self.section, self.param)
@@ -1202,7 +1312,7 @@ Options:
                     if self.fmt == 'sh':
                         if self.section or section == iniparse.DEFAULTSECT:
                             print_section = None
-                    items = self.conf.local_items(section)
+                    items = section_items(section)
                     for name, value in items:
                         print_item(name, value, print_section)
                     if not items and self.fmt != 'sh':
@@ -1247,7 +1357,7 @@ Options:
         self.madded_default_section = self.added_default_section
 
         try:
-            if self.mode == '--get' and self.param is None:
+            if self.mode == '--get' and (self.param is None or self.repeated):
                 # Maintain case when outputting params.
                 # Note sections are handled case sensitively
                 # even if optionxform is not set.

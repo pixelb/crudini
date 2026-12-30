@@ -26,6 +26,17 @@ Examples:
 # Note multiline lists are supported (as newline is whitespace)
   crudini --set --list --list-sep= config_file section parameter a_value
 
+# Add a separate parameter = value line and list all values in file order
+  crudini --set --list=repeat config_file section parameter a_value
+  crudini --get --list=repeat config_file section parameter
+
+# Print repeated values on one line, separated by a comma and a space
+  crudini --get --list=repeat --list-sep=', ' config_file section parameter
+
+# Add and remove PHP array entries (parameter[] = value)
+  crudini --set --list=php config_file section parameter a_value
+  crudini --del --list=php config_file section parameter a_value
+
 # Delete a var
   crudini --del config_file section parameter
 

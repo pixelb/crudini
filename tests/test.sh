@@ -554,6 +554,135 @@ test "$(crudini --get test.ini '' nonempty 2>&1)" = '' && ok || fail
 crudini --list --set test.ini '' empty 'v1' 2>/dev/null && ok || fail
 test "$(crudini --get test.ini '' empty 2>&1)" = 'v1' && ok || fail
 
+# Repeated parameters -------------------------------------------------
+
+echo 'empty = v1' > test.ini
+crudini --list=unknown --set test.ini s k v 2>/dev/null && fail
+crudini --list=repeat --set test.ini s k 2>/dev/null && fail
+crudini --list=repeat --set test.ini s '' v 2>/dev/null && fail
+crudini --list=repeat --merge test.ini </dev/null 2>/dev/null && fail
+crudini --list=repeat --list-sep= --set test.ini s k v 2>/dev/null && fail
+crudini --list-sep=, --list=php --set test.ini s k v 2>/dev/null && fail
+crudini --list=php --list-sep=, --del test.ini s k v 2>/dev/null && fail
+ok
+
+# --list-sep still accepts an arbitrary literal separator.
+crudini --list --list-sep=PHP --set test.ini '' empty v2 || fail
+test "$(crudini --get test.ini '' empty)" = 'v1PHPv2' && ok || fail
+
+# A global --list=TYPE also permits operations without a parameter.
+for type in repeat php; do
+  key=K
+  test "$type" = php && key='K[]'
+  printf '%s\n' '[s]' "$key=a" "$key=b" > test.ini
+  crudini --list="$type" --set test.ini t || fail
+  crudini --list="$type" --get test.ini s k --get test.ini \
+    --get test.ini s --get test.ini s k > good.ini || fail
+  printf '%s\n' a b s t "$key" a b | diff -u - good.ini && ok || fail
+  crudini --list="$type" --get test.ini s k --get test.ini > good.ini || fail
+  printf '%s\n' a b s t | diff -u - good.ini && ok || fail
+  crudini --list="$type" --format=ini --get test.ini s > good.ini || fail
+  printf '%s\n' '[s]' "$key = a" "$key = b" | diff -u - good.ini && ok || fail
+  crudini --list="$type" --del test.ini s || fail
+  printf '%s\n' '[t]' | diff -u - test.ini && ok || fail
+done
+
+# Join values within each named lookup, preserving empty items and duplicates.
+for type in repeat php; do
+  key=k
+  test "$type" = php && key='k[]'
+  printf '%s\n' '[s]' "$key=a,b" "$key=" "$key=c" "$key=c" > test.ini
+  crudini --list="$type" --list-sep=' | ' --get test.ini s k \
+    --get test.ini --get test.ini s k > good.ini || fail
+  printf '%s\n' 'a,b |  | c | c' s 'a,b |  | c | c' | diff -u - good.ini && ok || fail
+  crudini --list-sep= --list="$type" --get test.ini s k > good.ini || fail
+  printf 'a,bcc\n' | diff -u - good.ini && ok || fail
+  crudini --list="$type" --list-sep=: --format=ini --get test.ini s k > good.ini || fail
+  printf '%s\n' "$key = a,b::c:c" | diff -u - good.ini && ok || fail
+done
+
+# Create a new section and a repeated parameter.
+:> test.ini
+crudini --list=repeat --set test.ini s k a --set test.ini s k b || fail
+printf '%s\n' '[s]' 'k = a' 'k = b' > good.ini
+diff -u good.ini test.ini && ok || fail
+crudini --list=repeat --format=lines --get test.ini s k > good.ini || fail
+printf '%s\n' '[ s ] k = a' '[ s ] k = b' | diff -u - good.ini && ok || fail
+
+# Keep duplicates, commas, and file order across repeated sections.
+printf '%s\n' '[s]' 'K = one,two' '# keep' 'k=three' '[t]' 'k=four' \
+  '[s]' 'K = one,two ; comment' > test.ini
+cp test.ini good.ini
+crudini --list=repeat --set test.ini s k three --set test.ini s k one,two || fail
+diff -u good.ini test.ini && ok || fail
+crudini --list=repeat --existing --set test.ini s k four || fail
+echo 'K = four' >> good.ini
+diff -u good.ini test.ini && ok || fail
+crudini --list=repeat --get test.ini s k > good.ini || fail
+test "$(cat good.ini)" = $'one,two\nthree\none,two\nfour' && ok || fail
+test "$(crudini --get test.ini s k)" = four && ok || fail
+
+# Without a value, delete all occurrences in both [s] sections.
+crudini --list=repeat --del --output=- test.ini s k > good.ini || fail
+printf '%s\n' '[s]' '# keep' '[t]' 'k=four' '[s]' | diff -u - good.ini && ok || fail
+
+# Delete every match, including the last indexed entry, then append.
+crudini --list=repeat --del test.ini s k one,two --del test.ini s k four \
+  --set test.ini s k three --set test.ini s k five || fail
+printf '%s\n' '[s]' '# keep' 'k=three' '[t]' 'k=four' '[s]' 'k = five' > good.ini
+diff -u good.ini test.ini && ok || fail
+crudini --list=repeat --existing --del test.ini s k absent || fail
+diff -u good.ini test.ini && ok || fail
+crudini --list=repeat --del test.ini s k three --del test.ini s k five || fail
+printf '%s\n' '[s]' '# keep' '[t]' 'k=four' '[s]' > good.ini
+diff -u good.ini test.ini && ok || fail
+crudini --list=repeat --get test.ini s k 2>/dev/null && fail
+crudini --list=repeat --existing --del test.ini s k five 2>/dev/null && fail
+ok
+
+# PHP names accept an optional [] suffix and are distinct from scalars.
+echo 'k=scalar' > test.ini
+crudini --list=php --existing --set test.ini '' k a 2>/dev/null && fail
+crudini --list=php --set test.ini '' k a --set test.ini '' 'k[]' b || fail
+crudini --list=php --existing --set test.ini '' 'k[]' a || fail
+printf '%s\n' 'k=scalar' 'k[] = a' 'k[] = b' > good.ini
+diff -u good.ini test.ini && ok || fail
+test "$(crudini --list=php --get test.ini '' k)" = $'a\nb' && ok || fail
+test "$(crudini --list=php --get test.ini '' 'k[]')" = $'a\nb' && ok || fail
+test "$(crudini --list=repeat --get test.ini '' 'k[]')" = $'a\nb' && ok || fail
+test "$(crudini --list=repeat --get test.ini '' k)" = scalar && ok || fail
+crudini --list=php --del test.ini '' 'k[]' a || fail
+test "$(crudini --list=php --get --format=ini test.ini '' k)" = 'k[] = b' && ok || fail
+crudini --list=php --set test.ini '' k c --del test.ini '' k || fail
+test "$(cat test.ini)" = 'k=scalar' && ok || fail
+
+# Inherited values are readable.  Only local entries are updated.
+printf '%s\n' 'k=a' 'k=b' '[s]' > test.ini
+test "$(crudini --list=repeat --get test.ini s k)" = $'a\nb' && ok || fail
+crudini --list=repeat --existing --del test.ini s k a 2>/dev/null && fail
+crudini --list=repeat --existing --set test.ini s k a || fail
+test "$(crudini --list=repeat --get test.ini s k)" = a && ok || fail
+test "$(crudini --list=repeat --get test.ini '' k)" = $'a\nb' && ok || fail
+
+# Check for duplicates before and after the indentation is restored.
+for type in repeat php; do
+  key=k
+  test "$type" = php && key='k[]'
+  printf '%s\r\n' '[s]' '  x=1' > test.ini
+  for i in 1 2; do
+    crudini --list="$type" --ini-options=ignoreindent,nospace \
+      --set test.ini s k a --set test.ini s k b --set test.ini s k a \
+      --set test.ini s k '' --set test.ini s k '' || fail
+  done
+  printf '%s\r\n' '[s]' '  x=1' "  $key=a" "  $key=b" "  $key=" > good.ini
+  diff -u good.ini test.ini && ok || fail
+  crudini --list="$type" --ini-options=ignoreindent --get test.ini s k > good.ini || fail
+  printf 'a\nb\n\n' | diff -u - good.ini && ok || fail
+  crudini --list="$type" --ini-options=ignoreindent --del test.ini s k b || fail
+  printf '%s\r\n' '[s]' '  x=1' "  $key=a" "  $key=" > good.ini
+  diff -u good.ini test.ini && ok || fail
+done
+
 # --------------------------------------------------------
 
 # support parsing from stdin

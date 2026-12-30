@@ -30,9 +30,18 @@ Multiple --set|--del|--get operations for a config_file can be specified.
   --inplace          Lock and write files in place.
                        This is not atomic but has less restrictions
                        than the default replacement method.
-  --list             For --set and --del, update a list (set) of values
-  --list-sep=STR     Delimit list values with "STR" instead of " ,".
-                       An empty STR means any whitespace is a delimiter.
+  --list[=TYPE]      With --set or --del, update a comma-separated list.
+                       Specify TYPE for one assignment per item instead:
+                       'repeat' uses param = value
+                       'php' uses param[] = value ([] optional in PARAM)
+                       For a named parameter, --get prints values in file
+                       order, --set appends a missing value, and --del
+                       removes all matches or, without VALUE, all entries.
+  --list-sep=STR     With --list, delimit values with STR instead of a
+                       comma.  An empty STR means any whitespace.
+                       With --list=TYPE, only valid with --get.  Join a
+                       named parameter's values with STR instead of a
+                       newline.  An empty STR concatenates the values.
   --output=FILE      Write output to FILE instead. '-' means stdout
   --verbose          Indicate on stderr if changes were made
   --help             Write this help to stdout
@@ -67,6 +76,17 @@ Multiple --set|--del|--get operations for a config_file can be specified.
 # Add/Append a value to a whitespace separated list
 # Note multiline lists are supported (as newline is whitespace)
   crudini --set --list --list-sep= config_file section parameter a_value
+
+# Add a separate parameter = value line and list all values in file order
+  crudini --set --list=repeat config_file section parameter a_value
+  crudini --get --list=repeat config_file section parameter
+
+# Print repeated values on one line, separated by a comma and a space
+  crudini --get --list=repeat --list-sep=', ' config_file section parameter
+
+# Add and remove PHP array entries (parameter[] = value)
+  crudini --set --list=php config_file section parameter a_value
+  crudini --del --list=php config_file section parameter a_value
 
 # Delete a var
   crudini --del config_file section parameter

@@ -2,6 +2,13 @@ crudini NEWS                                    -*- outline -*-
 
 * Noteworthy changes in release 0.9.7 (????-??-??)
 
+  --list=repeat supports repeated parameters, as used by OpenStack
+  MultiStrOpt.  --list=php does the same for names ending in [],
+  with the suffix optional on the command line.  --get prints values
+  in file order, separated by newlines or the string specified with
+  --list-sep.  --set appends a missing value, and --del removes all
+  matching entries or the whole list if no value is given.
+
   Support non UTF-8 encoded files.  Previously non UTF-8
   encoded files would have thrown an exception.
 
