@@ -941,6 +941,39 @@ crudini --ini-options=ignoreindent \
 diff -u good.conf file.conf && ok || fail
 rm file.conf good.conf
 
+# Internal indentation markers must not become part of the parsed value
+# or be copied when merging into a file without indentation.
+for eol in $'\n' $'\r\n'; do
+  for opts in ignoreindent ignoreindent,nospace; do
+    printf "%s${eol}" '[section]' '  empty =' '  semi = x;y' \
+      'literal = x;y ;crudini_indent>  <' > file.conf
+    for list in '' --list=repeat; do
+      value=$(crudini $list --ini-options="$opts" --get file.conf section empty) || fail
+      test "$value" = '' || fail
+      value=$(crudini $list --ini-options="$opts" --get file.conf section semi) || fail
+      test "$value" = 'x;y' || fail
+      value=$(crudini $list --ini-options="$opts" --get file.conf section literal) || fail
+      test "$value" = 'x;y ;crudini_indent>  <' || fail
+    done
+    sep=' = '
+    test "$opts" = ignoreindent,nospace && sep='='
+    printf "%s${eol}" '[section]' "other${sep}keep" > test.ini
+    crudini --ini-options="$opts" --merge test.ini < file.conf || fail
+    printf "%s${eol}" '[section]' "other${sep}keep" "empty${sep}" \
+      "semi${sep}x;y" "literal${sep}x;y ;crudini_indent>  <" > good.conf
+    diff -u good.conf test.ini && ok || fail
+    crudini --ini-options="$opts" --set file.conf section semi new || fail
+    printf "%s${eol}" '[section]' "  empty${sep% }" "  semi${sep}new" \
+      "literal${sep}x;y ;crudini_indent>  <" > good.conf
+    diff -u good.conf file.conf && ok || fail
+  done
+  printf "%s${eol}" '[section]' '  empty = ' > file.conf
+  crudini --ini-options=ignoreindent --set file.conf section empty new || fail
+  printf "%s${eol}" '[section]' '  empty = new' > good.conf
+  diff -u good.conf file.conf && ok || fail
+done
+rm file.conf good.conf test.ini
+
 # Indented comments should keep their text, even around ':' and '='.
 # They should not set the indent of new options or make them bare.
 for eol in $'\n' $'\r\n'; do
