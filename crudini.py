@@ -38,6 +38,10 @@ else:
 # so a literal value such as "crudini_no_arg" survives a merge.
 NO_ARG = uuid.uuid4().hex
 
+# Use a private marker for indentation too, so literal text is preserved.
+INDENT = 'crudini_indent_' + uuid.uuid4().hex + '>'
+INDENT_VALUE = re.compile(r'(?:^| );' + INDENT + r'([ \t]+)<$')
+
 
 # We try utf-8 by default, but allow the user to override.
 # See https://peps.python.org/pep-0686/ for details.
@@ -112,12 +116,13 @@ class CrudiniInputFilter():
         self.delimiter_spacing = re.compile(r'(.*?)[ \t]*([:=])[ \t]*(.*)')
         self.leading_whitespace = re.compile(r'([ \t]+)([^\r\n]+)')
         self.replace_leading = re.compile(
-            r'^(.+) ;crudini_indent>(.*)<(?=\r?$)', flags=re.MULTILINE)
+            r'^(.+) ;' + INDENT + r'(.*)<(?=\r?$)',
+            flags=re.MULTILINE)
         self.section_match = re.compile(r'[ \t]*\[([^]]+)\].*')
 
     def _save_indent(self, line):
         self.indented = True
-        return self.leading_whitespace.sub(r'\2 ;crudini_indent>\1<', line)
+        return self.leading_whitespace.sub(r'\2 ;' + INDENT + r'\1<', line)
 
     def readline(self):
         line = self.fp.readline()
@@ -374,6 +379,26 @@ class CrudiniConfigParser(iniparse.RawConfigParser):
         if inherit and not lines and section != iniparse.DEFAULTSECT:
             return self.option_lines(iniparse.DEFAULTSECT, option)
         return lines
+
+    def separate_indent(self):
+        # iniparse only checks the first semicolon for an inline comment.
+        # It can therefore include our marker in empty or semicolon values.
+        # Keep the marker in the comment instead, preserving the original
+        # line on output and indentation when the option is updated.
+        for section in [iniparse.DEFAULTSECT] + self.sections():
+            for line in self.option_lines(section):
+                option = line.contents[0]
+                match = INDENT_VALUE.search(option.value)
+                if match is not None:
+                    original = option.line
+                    if match.start() == 0:
+                        # The separator consumed the marker's leading space.
+                        option.separator = option.separator[:-1]
+                    option.value = option.value[:match.start()].rstrip()
+                    option.comment = INDENT + match.group(1) + '<'
+                    option.comment_separator = ';'
+                    option.comment_offset = original.rfind(';' + INDENT)
+                    option.line = original
 
     def append_option(self, section, option, value):
         # Forget only the index so set() appends with the existing spelling.
@@ -1019,6 +1044,8 @@ Options:
                                        space_around_delimiters=(
                                          'nospace' not in self.iniopt))
             conf.readfp(fp)
+            if fp.indented:
+                conf.separate_indent()
             # Either input to --merge may contain bare parameters.
             self.crudini_no_arg |= fp.crudini_no_arg
             self.indented = fp.indented
@@ -1076,15 +1103,14 @@ Options:
         # Add a default indent through an inline comment, to later replace.
         indent = self.section_indents.get(section)
         if indent:
-            value += ' ;crudini_indent>%s<' % indent
+            value += ' ;%s%s<' % (INDENT, indent)
         return value
 
     def repeated_value(self, line):
         value = line.value
         # New entries still have the indentation marker in their value.
-        # iniparse can also leave it there on read, e.g. for empty values.
         if self.indented:
-            value = re.sub(r'(?:^| );crudini_indent>[ \t]+<$', '', value)
+            value = INDENT_VALUE.sub('', value)
         return value.replace(NO_ARG, '')
 
     def update_repeated(self, section, param, value):
