@@ -520,6 +520,20 @@ for existing in '' '--existing'; do
   test "$(crudini --get example.ini list list1)" = 'v1, v2' && ok || fail
 done
 
+# Deleting an absent item must not reformat a list or add a local override.
+printf '%s\n' 'inherited = a, b' '[s]' 'local = a,   b' 'bare' > test.ini
+cp test.ini good.ini
+crudini --list --del test.ini s inherited c --del test.ini s local c \
+  --del test.ini s bare c || fail
+crudini --list --existing=section --del test.ini s missing c || fail
+diff -u good.ini test.ini && ok || fail
+
+# Removing the only item still writes an empty list.
+printf '%s\n' '[s]' 'items = a' > test.ini
+crudini --list --del test.ini s items a || fail
+items=$(crudini --get test.ini s items) || fail
+test -z "$items" && ok || fail
+
 # Add new item to list without spacing
 #  auto
 crudini --list --set example.ini list list2 v3 || fail

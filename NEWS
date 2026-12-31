@@ -2,6 +2,10 @@ crudini NEWS                                    -*- outline -*-
 
 * Noteworthy changes in release 0.9.7 (????-??-??)
 
+  --del --list no longer rewrites a parameter when the requested item
+  is absent.  Previously this could override an inherited default or
+  create an empty parameter with --existing=section.
+
   --ini-options=ignoreindent no longer exposes internal indentation
   markers in empty or semicolon-containing values, including on merge.
 

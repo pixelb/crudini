@@ -693,7 +693,8 @@ class Crudini():
             try:
                 curr_items.remove(item)
             except ValueError:
-                pass
+                # Writing even an unchanged value would override a default.
+                return None
 
         if sep is None:
             sep = ","
@@ -1221,6 +1222,8 @@ Options:
                     self.mode,
                     self.listsep
                 )
+                if value is None:
+                    return
             self.conf.set(section, param, value)
 
     def command_set(self):
