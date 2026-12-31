@@ -2,6 +2,9 @@ crudini NEWS                                    -*- outline -*-
 
 * Noteworthy changes in release 0.9.7 (????-??-??)
 
+  --ini-options=ignoreindent no longer exposes internal indentation
+  markers in empty or semicolon-containing values, including on merge.
+
   --list=repeat supports repeated parameters, as used by OpenStack
   MultiStrOpt.  --list=php does the same for names ending in [],
   with the suffix optional on the command line.  --get prints values
