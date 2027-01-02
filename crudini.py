@@ -1283,6 +1283,18 @@ Options:
                         for line in self.conf.option_lines(section)]
             return self.conf.local_items(section)
 
+        def parameter_value():
+            param = self.param
+            if self.preserve_get_case:
+                # A listing preserves the spelling of option names.  For a
+                # named lookup, find the last case-insensitive match, including
+                # inherited defaults, then use the parser's normal get().
+                lines = self.conf.option_lines(self.section, param,
+                                               inherit=True)
+                if lines:
+                    param = lines[-1].name
+            return self.conf.get(self.section, param)
+
         def print_item(name, value, section=None):
             # A bare parameter may also have continuation lines.
             if value:
@@ -1313,7 +1325,7 @@ Options:
                 for name, value in section_items(self.section):
                     print_item(name, value if self.fmt else None)
             else:
-                val = self.conf.get(self.section, self.param)
+                val = parameter_value()
                 if self.fmt:
                     name = self.param
                 else:
@@ -1327,7 +1339,7 @@ Options:
             else:
                 sections = (self.section,)
             if self.param is not None:
-                val = self.conf.get(self.section, self.param)
+                val = parameter_value()
                 print_section = self.section
                 if self.fmt == 'sh':
                     print_section = None
@@ -1383,15 +1395,12 @@ Options:
         self.madded_default_section = self.added_default_section
 
         try:
-            if self.mode == '--get' and (self.param is None or self.repeated):
-                # Maintain case when outputting params.
-                # Note sections are handled case sensitively
-                # even if optionxform is not set.
-                preserve_case = True
-            else:
-                preserve_case = False
-            self.conf = self.parse_file(self.cfgfile,
-                                        preserve_case=preserve_case)
+            # Maintain case when any operation lists parameters.  Named
+            # lookups must still be case insensitive, regardless of order.
+            self.preserve_get_case = self.mode == '--get' and (
+                self.repeated or any(len(o) < 4 for o in operations))
+            self.conf = self.parse_file(
+                self.cfgfile, preserve_case=self.preserve_get_case)
 
             # Take the [DEFAULT] header from the input if present
             if (
