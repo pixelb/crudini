@@ -847,6 +847,35 @@ crudini --get file.conf '' param1 \
 diff -u out.conf file.conf && ok || fail
 rm file.conf out.conf
 
+# A named lookup and a section listing should work as they do separately,
+# regardless of their order, including case-insensitive inherited lookup.
+printf '%s\n' 'GloBal=default' '[s]' 'MixedCase = 1' > file.conf
+crudini --get file.conf s --get file.conf s MixedCase > out.conf || fail
+printf '%s\n' MixedCase 1 | diff -u - out.conf && ok || fail
+crudini --get file.conf s mixedcase --get file.conf s > out.conf || fail
+printf '%s\n' 1 MixedCase | diff -u - out.conf && ok || fail
+crudini --get file.conf s GLOBAL --get file.conf s > out.conf || fail
+printf '%s\n' default MixedCase | diff -u - out.conf && ok || fail
+
+crudini --format=ini --get file.conf s --get file.conf s mixedcase \
+        > out.conf || fail
+printf '%s\n' '[s]' 'MixedCase = 1' 'mixedcase = 1' |
+  diff -u - out.conf && ok || fail
+crudini --format=sh --get file.conf s mixedcase --get file.conf s \
+        > out.conf || fail
+printf '%s\n' mixedcase=1 MixedCase=1 | diff -u - out.conf && ok || fail
+crudini --format=lines --get - s mixedcase --get - s < file.conf \
+        > out.conf || fail
+printf '%s\n' '[ s ] mixedcase = 1' '[ s ] MixedCase = 1' |
+  diff -u - out.conf && ok || fail
+
+# Last case-insensitive assignment wins, not the exact spelling of the
+# requested name. A local option must take precedence over a default.
+printf '%s\n' 'Key=default' '[s]' 'Key=first' 'kEy=last' > file.conf
+crudini --get file.conf s Key --get file.conf s > out.conf || fail
+printf '%s\n' last Key kEy | diff -u - out.conf && ok || fail
+rm file.conf out.conf
+
 # - Mixed set / del
 printf '%s\n' '' 'param1=?' 'param2=?' > file.conf
 printf '%s\n' ''            'param2=2' > good.conf
