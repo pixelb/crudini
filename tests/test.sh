@@ -560,6 +560,13 @@ echo 'empty = v1' > test.ini
 crudini --list=unknown --set test.ini s k v 2>/dev/null && fail
 crudini --list=repeat --set test.ini s k 2>/dev/null && fail
 crudini --list=repeat --set test.ini s '' v 2>/dev/null && fail
+crudini --list=php --set test.ini s '' v 2>&1 | grep -q 'Empty parameter name' || fail
+crudini --list=php --set test.ini s '[]' v 2>&1 | grep -q 'Empty parameter name' || fail
+crudini --list=php --del test.ini s '' 2>&1 | grep -q 'Empty parameter name' || fail
+crudini --list=php --del test.ini s '[]' 2>&1 | grep -q 'Empty parameter name' || fail
+crudini --list=php --get test.ini s '' 2>&1 | grep -q 'Empty parameter name' || fail
+crudini --list=php --get test.ini s '[]' 2>&1 | grep -q 'Empty parameter name' || fail
+test "$(cat test.ini)" = 'empty = v1' || fail
 crudini --list=repeat --merge test.ini </dev/null 2>/dev/null && fail
 crudini --list=repeat --list-sep= --set test.ini s k v 2>/dev/null && fail
 crudini --list-sep=, --list=php --set test.ini s k v 2>/dev/null && fail
