@@ -766,7 +766,8 @@ Options:
             # Not needed on python3 where all strings are unicode.
             self.section = s2u(operation[2])
             self.param = s2u(operation[3])
-            if self.vlist == 'php' and not self.param.endswith('[]'):
+            if (self.vlist == 'php' and self.param and
+                    not self.param.endswith('[]')):
                 self.param += '[]'
             self.value = s2u(operation[4])
         except IndexError:
@@ -917,7 +918,9 @@ Options:
                 error('only --get supports --list-sep with --list=%s'
                       % self.vlist)
                 sys.exit(1)
-            if self.repeated and self.param == '':
+            if self.repeated and (self.param == '' or
+                                  (self.vlist == 'php' and
+                                   self.param == '[]')):
                 error('Empty parameter name')
                 sys.exit(1)
             if (self.repeated and self.mode == '--set' and
